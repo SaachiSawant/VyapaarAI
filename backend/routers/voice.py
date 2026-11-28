@@ -72,6 +72,12 @@ def get_morning_digest(db: Session = Depends(get_db)) -> dict[str, Any]:
         f"Your credit readiness score is {score}/100."
     ).strip()
 
+    tts_provider = (
+        "elevenlabs"
+        if _has_elevenlabs_key()
+        else ("sarvam" if _has_sarvam_key() else "web_speech_fallback")
+    )
+
     return {
         "hindi_transcript": hindi_transcript,
         "english_transcript": english_transcript,
@@ -80,8 +86,13 @@ def get_morning_digest(db: Session = Depends(get_db)) -> dict[str, Any]:
         "customers": customers,
         "alert_count": len(anomalies),
         "credit_score": score,
-        "tts_provider": "sarvam" if _has_sarvam_key() else "web_speech_fallback",
+        "tts_provider": tts_provider,
     }
+
+
+def _has_elevenlabs_key() -> bool:
+    key = os.getenv("ELEVENLABS_API_KEY", "")
+    return bool(key and key != "your_elevenlabs_api_key_here")
 
 
 def _has_sarvam_key() -> bool:
@@ -117,11 +128,39 @@ async def synthesize_tts(
     db: Session = Depends(get_db),
 ) -> Response:
     """
-    Generate Indic audio via Sarvam AI Bulbul TTS if SARVAM_API_KEY is set,
-    otherwise return a lightweight fallback WAV chime.
+    Generate multilingual Hindi/English audio via:
+    1. ElevenLabs (`eleven_multilingual_v2`) if ELEVENLABS_API_KEY is set
+    2. Sarvam AI Bulbul TTS if SARVAM_API_KEY is set
+    3. Offline fallback WAV chime
     """
     digest = get_morning_digest(db)
     text = digest["hindi_transcript"] if lang.startswith("hi") else digest["english_transcript"]
+
+    if _has_elevenlabs_key():
+        el_key = os.getenv("ELEVENLABS_API_KEY", "")
+        voice_id = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+                    headers={
+                        "xi-api-key": el_key,
+                        "Content-Type": "application/json",
+                        "Accept": "audio/mpeg",
+                    },
+                    json={
+                        "text": text[:900],
+                        "model_id": "eleven_multilingual_v2",
+                        "voice_settings": {
+                            "stability": 0.55,
+                            "similarity_boost": 0.78,
+                        },
+                    },
+                )
+                if resp.status_code == 200 and resp.content:
+                    return Response(content=resp.content, media_type="audio/mpeg")
+        except Exception:
+            pass
 
     if _has_sarvam_key():
         api_key = os.getenv("SARVAM_API_KEY", "")

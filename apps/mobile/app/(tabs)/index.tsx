@@ -1,0 +1,236 @@
+import React, { useState } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { FontFamily } from '../../constants/Typography';
+import { Spacing } from '../../constants/Spacing';
+import { useAppStore, useT } from '../../hooks/useAppStore';
+import { useTheme } from '../../hooks/useTheme';
+import { useAlertsQuery, useSummaryQuery } from '../../hooks/useApi';
+import { apiService } from '../../services/api';
+import { HeroCard } from '../../components/HeroCard';
+import { PaymentFeedRow } from '../../components/PaymentFeedRow';
+import { OneMoveCard } from '../../components/OneMoveCard';
+import { StockGlanceStrip } from '../../components/StockGlanceStrip';
+import { InsightRail } from '../../components/InsightRail';
+import { ConfirmSheet } from '../../components/ConfirmSheet';
+import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/Skeleton';
+
+export default function TodayScreen() {
+  const t = useT();
+  const router = useRouter();
+  const { colors } = useTheme();
+
+  const payments = useAppStore((s) => s.payments);
+  const offerStatus = useAppStore((s) => s.offerStatus);
+  const setOfferStatus = useAppStore((s) => s.setOfferStatus);
+  const triggerConfetti = useAppStore((s) => s.triggerConfetti);
+  const showToast = useAppStore((s) => s.showToast);
+  const pushPayment = useAppStore((s) => s.pushPayment);
+  const backendLive = useAppStore((s) => s.backendLive);
+
+  const summaryQuery = useSummaryQuery();
+  const alertsQuery = useAlertsQuery();
+
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
+  const summary = summaryQuery.data?.data;
+  const alerts = alertsQuery.data?.data ?? [];
+
+  const handleConfirmOffer = async () => {
+    if (offerStatus !== 'pending') {
+      setOfferModalOpen(false);
+      return;
+    }
+    setConfirmLoading(true);
+    const waRes = await apiService.executeOfferLaunch(t('cust.wa'));
+    setConfirmLoading(false);
+    setOfferModalOpen(false);
+    setOfferStatus('running');
+    triggerConfetti();
+    showToast(
+      waRes.live && !waRes.data.simulated
+        ? '✓ Offer live & WhatsApp sent via Twilio!'
+        : t('t.offerOn'),
+      'ok'
+    );
+  };
+
+  const handleSimPayment = async () => {
+    if (backendLive) {
+      const simRes = await apiService.simulateBackendPayment();
+      const tx = simRes.data;
+      if (tx) {
+        pushPayment({
+          id: `manual-${tx.id}-${Date.now()}`,
+          name: tx.item_name,
+          vpa: `${tx.customer_id.slice(0, 6)}•••@ptyes`,
+          amount: Math.round(tx.amount),
+          timestamp: 'just now',
+          isNew: true,
+        });
+        return;
+      }
+    }
+    const amt = 45 + Math.floor(Math.random() * 240);
+    pushPayment({
+      id: `manual-${Date.now()}`,
+      name: 'Customer QR Pay',
+      vpa: 'rahul.k•••21@okaxis',
+      amount: amt,
+      timestamp: 'just now',
+      isNew: true,
+    });
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={summaryQuery.isRefetching}
+            onRefresh={() => {
+              summaryQuery.refetch();
+              alertsQuery.refetch();
+            }}
+            tintColor={colors.accent}
+          />
+        }
+      >
+        <Animated.View entering={FadeInDown.duration(320)}>
+          <HeroCard
+            changePct={summary?.revenue_change_pct ?? 12}
+            alertCount={alerts.length || 2}
+          />
+        </Animated.View>
+
+        {/* Live QR Payments */}
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: colors.faint }]}>
+            {t('feed.label')}
+          </Text>
+          <Pressable onPress={handleSimPayment} hitSlop={8}>
+            <Text style={[styles.sectionAction, { color: colors.accent }]}>
+              {t('feed.simBtn')}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.feedList}>
+          {summaryQuery.isLoading && payments.length === 0 ? (
+            <>
+              <Skeleton height={58} borderRadius={15} />
+              <Skeleton height={58} borderRadius={15} />
+            </>
+          ) : (
+            payments.slice(0, 3).map((p, idx) => (
+              <PaymentFeedRow key={p.id} item={p} index={idx} />
+            ))
+          )}
+        </View>
+
+        {/* Stock at a glance (merchant-first addition) */}
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: colors.faint }]}>
+            {t('stock.label')}
+          </Text>
+        </View>
+        <StockGlanceStrip
+          alerts={alerts}
+          onPressAlert={() => router.push('/(tabs)/actions')}
+        />
+
+        {/* Today's Smartest Move */}
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: colors.accent }]}>
+            ⚡ {t('om.tag')}
+          </Text>
+        </View>
+        <OneMoveCard onPressReview={() => setOfferModalOpen(true)} />
+
+        {/* Insights rail */}
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: colors.faint }]}>
+            {t('insights')}
+          </Text>
+        </View>
+        <InsightRail />
+
+        {/* Subtle customer preview modal trigger */}
+        <Button
+          label={`${t('loop.open')} →`}
+          variant="ghost"
+          onPress={() => router.push('/modals/customer')}
+          icon={<Ionicons name="phone-portrait-outline" size={17} color={colors.text} />}
+          style={styles.customerBtn}
+        />
+      </ScrollView>
+
+      <ConfirmSheet
+        visible={offerModalOpen}
+        title={t('confirm.title')}
+        subtitle={t('confirm.sub')}
+        icon="sparkles"
+        confirmLabel={t('confirm.launch')}
+        loading={confirmLoading}
+        whatsappMessage={t('cust.wa')}
+        rows={[
+          { label: t('a1.title'), value: '15% · Dairy' },
+          { label: t('c.reach'), value: `214 ${t('hero.customers')}` },
+          { label: t('c.window'), value: '4–7 PM' },
+          { label: t('c.est'), value: '₹1,920', highlight: true },
+          { label: t('c.channel'), value: 'Paytm + WhatsApp' },
+        ]}
+        onConfirm={handleConfirmOffer}
+        onClose={() => setOfferModalOpen(false)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 28,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.screenPad,
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontFamily: FontFamily.uiExtra,
+    fontSize: 11,
+    letterSpacing: 1.3,
+    textTransform: 'uppercase',
+  },
+  sectionAction: {
+    fontFamily: FontFamily.uiBold,
+    fontSize: 12,
+  },
+  feedList: {
+    paddingHorizontal: Spacing.screenPad,
+    gap: 8,
+  },
+  customerBtn: {
+    marginHorizontal: Spacing.screenPad,
+    marginTop: 18,
+  },
+});

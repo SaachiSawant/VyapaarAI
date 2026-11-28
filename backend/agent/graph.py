@@ -78,12 +78,13 @@ def reason_node(state: AgentState) -> AgentState:
         # Demo mode: return hardcoded mock response
         llm_response = MOCK_RESPONSE
     else:
+        gemini_model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
         try:
             try:
                 from langchain_core.messages import HumanMessage, SystemMessage
                 from langchain_google_genai import ChatGoogleGenerativeAI
                 llm = ChatGoogleGenerativeAI(
-                    model="gemini-1.5-flash",
+                    model=gemini_model,
                     google_api_key=api_key,
                     temperature=0.4,
                 )
@@ -92,11 +93,18 @@ def reason_node(state: AgentState) -> AgentState:
                     HumanMessage(content=user_content),
                 ]
                 response = llm.invoke(messages)
-                raw = response.content.strip()
+                content = response.content
+                if isinstance(content, list):
+                    raw = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in content
+                    ).strip()
+                else:
+                    raw = str(content).strip()
             except (ImportError, OSError):
                 import httpx
                 resp = httpx.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}",
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={api_key}",
                     json={
                         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                         "contents": [{"parts": [{"text": user_content}]}],

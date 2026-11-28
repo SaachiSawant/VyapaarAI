@@ -130,7 +130,7 @@ class AuditLogOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 class WhatsAppSendRequest(BaseModel):
-    to: str = Field(..., description="WhatsApp number in E.164 format: whatsapp:+91XXXXXXXXXX")
+    to: Optional[str] = Field(default=None, description="WhatsApp number in E.164 format; defaults to MERCHANT_WHATSAPP")
     body: str = Field(..., min_length=1, max_length=1600)
     context: Optional[str] = Field(default=None, description="Optional context tag for audit log")
 

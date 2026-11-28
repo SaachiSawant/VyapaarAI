@@ -1,83 +1,59 @@
-# Vyapaar AI — Paytm for Business Copilot
+# Vyapaar AI — Paytm Merchant Business Copilot
 
-> Voice-first AI copilot for Indian kirana merchants. 48-hour hackathon MVP.
+Voice-first AI business copilot for Paytm merchants. Built as a clean full-stack monorepo combining a **React Native (Expo)** mobile + web app and a **FastAPI + LangGraph** AI backend.
 
-## Architecture
+## Project Structure
 
 ```
-vyapaar-ai/
-├── backend/          # FastAPI + SQLite + LangGraph agent
-└── frontend/         # React + Vite + Tailwind CSS
+VyapaarAI/
+├── apps/
+│   └── mobile/                 # Expo React Native (iOS, Android & Web)
+│       ├── app/
+│       │   ├── _layout.tsx     # Fonts, React Query, Simulation, Splash, Modals
+│       │   ├── (tabs)/
+│       │   │   ├── _layout.tsx # 5-tab bar + Topbar + SettingsSheet
+│       │   │   ├── index.tsx   # Today (Live revenue, QR feed, Stock glance, One Move)
+│       │   │   ├── briefing.tsx# Voice Briefing (Sarvam / Expo Speech) + AI Chat
+│       │   │   ├── actions.tsx # Human-in-the-loop AI Actions + Twilio WhatsApp
+│       │   │   ├── money.tsx   # Credit Readiness Gauge + 90d Cashflow + PDF
+│       │   │   └── trust.tsx   # PII Masking Demo + Live Audit Log + Guardrails
+│       │   └── modals/
+│       │       └── customer.tsx# Customer-side loop demo modal
+│       ├── components/         # Reusable UI atoms & animated widgets
+│       ├── constants/          # Light/Dark Colors, Typography, Spacing, Shadows, i18n
+│       ├── hooks/              # Zustand store, Theme, Voice, Simulation, React Query
+│       └── services/           # Axios API client with auto offline demo fallback
+└── backend/                    # FastAPI + SQLite + LangGraph + Gemini + Twilio + Sarvam
+    ├── main.py
+    ├── database.py
+    ├── models.py
+    ├── seed_data.py
+    ├── agent/                  # LangGraph (sense → reason → act → HITL → verify)
+    ├── analytics/              # Daily summary, anomaly alerts, credit score
+    ├── guardrails/             # Regex PII masking before LLM/external calls
+    └── routers/                # transactions, inventory, campaigns, whatsapp, agent, credit, audit, voice, rag
 ```
 
 ## Quick Start
 
-### 1. Backend
+### 1. Start the Real Backend (FastAPI)
+
 ```bash
 cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # Add your GEMINI_API_KEY
-python seed_data.py          # Seed the SQLite database
-uvicorn main:app --reload    # Starts on http://localhost:8000
+cp .env.example .env            # Add GEMINI_API_KEY, TWILIO_*, SARVAM_API_KEY (optional)
+python seed_data.py             # Seeds 60 days of UPI transactions + inventory + audit log
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 2. Frontend
+### 2. Start the Expo App (Mobile + Web)
+
 ```bash
-cd frontend
-pnpm install
-pnpm dev                     # Starts on http://localhost:5173
+cd apps/mobile
+npm install
+npx expo start                  # Scan QR in Expo Go, or press 'w' for Web / 'a' for Android
 ```
 
-## Stack
-
-| Layer | Tech |
-|-------|------|
-| Backend | FastAPI, SQLAlchemy, SQLite |
-| AI Agent | LangGraph, Gemini 1.5 Flash |
-| Analytics | pandas, scikit-learn |
-| PDF | ReportLab |
-| WhatsApp | Twilio Sandbox |
-| Frontend | React 18, Vite, Tailwind CSS |
-| Icons | Lucide React |
-| Fonts | Plus Jakarta Sans, JetBrains Mono |
-
-## Screens
-
-| Screen | Route | Description |
-|--------|-------|-------------|
-| Home | `/` | Revenue dashboard, AI insights |
-| Morning Digest | `/digest` | Hindi voice briefing, stats |
-| AI Actions | `/actions` | Human-in-the-loop approvals |
-| Credit | `/credit` | Loan readiness + PDF download |
-| Audit Log | `/audit` | PII masking demo + action trail |
-
-## API Endpoints
-
-```
-GET  /api/transactions/summary   Daily revenue summary
-GET  /api/transactions/hourly    Hourly breakdown
-GET  /api/inventory              All inventory
-GET  /api/inventory/alerts       Low stock + near-expiry alerts
-POST /api/campaigns/launch       Launch offer campaign
-POST /api/whatsapp/send          Send supplier WhatsApp
-POST /api/agent/analyze          Run LangGraph sense→reason→act
-POST /api/agent/confirm          Confirm + execute proposed action
-GET  /api/credit/score           Credit readiness report
-GET  /api/credit/pdf             Download lender-ready PDF
-GET  /api/audit                  Audit log (PII masked)
-```
-
-## Guardrails
-
-- **PII Masking**: All customer identifiers masked before LLM calls
-- **Human-in-the-loop**: `interrupt_before=["verify_node"]` in LangGraph
-- **Audit Trail**: Every proposed + confirmed action logged to DB
-
-## Demo Storyline
-
-Pre-seeded scenario for live demo:
-- 🥛 Milk (48 units) expiring at 6 PM today
-- 📉 Sales dip detected: 4–7 PM pattern
-- 📦 Amul Milk low stock (12 units, needs reorder)
-- 💰 Revenue ₹12,847 (+12% vs last Friday)
-- 📄 Credit score: 78/100, loan limit ₹3,50,000
+> **Automatic Backend Detection:** If the FastAPI backend is reachable (configurable in Settings -> Backend Server URL), the app switches seamlessly to **Live Server** mode (Gemini analysis, Twilio WhatsApp, Sarvam Indic TTS, ReportLab PDF, live SQLite transactions). If offline, it runs smoothly in **Offline Demo** mode.

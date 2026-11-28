@@ -36,8 +36,11 @@ def send_whatsapp(payload: WhatsAppSendRequest, db: Session = Depends(get_db)) -
     masked_body = mask_pii(payload.body)
     body_preview = masked_body[:80] + ("…" if len(masked_body) > 80 else "")
 
-    # Ensure the 'to' number has the whatsapp: prefix
-    to_number = payload.to if payload.to.startswith("whatsapp:") else f"whatsapp:{payload.to}"
+    # Resolve target number (default to MERCHANT_WHATSAPP from .env for sandbox testing)
+    raw_to = (payload.to or "").strip()
+    if not raw_to or raw_to.lower() == "default":
+        raw_to = os.getenv("MERCHANT_WHATSAPP", "whatsapp:+919999999999")
+    to_number = raw_to if raw_to.startswith("whatsapp:") else f"whatsapp:{raw_to}"
 
     has_credentials = bool(
         account_sid and auth_token
