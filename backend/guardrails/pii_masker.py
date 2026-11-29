@@ -9,12 +9,12 @@ import re
 
 # (pattern, replacement) pairs applied in order
 PII_PATTERNS: list[tuple[str, str]] = [
-    (r'\b[6-9]\d{9}\b',          '[PHONE_NUMBER]'),   # Indian mobile numbers
-    (r'\b\w+@[\w.]+\b',           '[EMAIL]'),           # Email addresses
-    (r'\b[A-Z0-9]+@[a-z]+\b',    '[UPI_ID]'),          # UPI IDs like name@upi
-    (r'\bCUST_\d+\b',             '[CUSTOMER_ID]'),     # Internal customer IDs
-    (r'\b[A-Z]{5}[0-9]{4}[A-Z]\b', '[PAN]'),           # PAN card: ABCDE1234F
-    (r'\b\d{12}\b',               '[AADHAAR]'),         # 12-digit Aadhaar
+    (r'\b[6-9]\d{9}\b',                        '[PHONE_NUMBER]'),   # Indian mobile numbers
+    (r'\b[\w.-]+@(?:ptyes|ok\w+|ybl|paytm|axl|ibl|upi)\b', '[UPI_ID]'),  # UPI handles with dots/hyphens
+    (r'\b[\w.-]+@[\w.-]+\.[a-z]{2,}\b',        '[EMAIL]'),          # Email addresses
+    (r'\bCUST_\d+\b',                          '[CUSTOMER_ID]'),    # Internal customer IDs
+    (r'\b[A-Z]{5}[0-9]{4}[A-Z]\b',             '[PAN]'),            # PAN card: ABCDE1234F
+    (r'\b\d{12}\b',                            '[AADHAAR]'),        # 12-digit Aadhaar
 ]
 
 

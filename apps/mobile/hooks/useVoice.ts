@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useRef } from 'react';
 import * as Speech from 'expo-speech';
-import { Audio } from 'expo-av';
+import { AudioPlayer, createAudioPlayer } from 'expo-audio';
 import { useAppStore } from './useAppStore';
 import { apiService } from '../services/api';
 
 export const BRIEF_LINES = {
   hi: [
-    'नमस्ते रमेश भाई। आज की कमाई ₹12,847 रही — पिछले शुक्रवार से 12% ज़्यादा।',
-    '214 ग्राहक आए, औसत बिल ₹41 रहा।',
-    'ध्यान दें: दूध के 48 पैकेट आज शाम 6 बजे expire होंगे — ₹1,440 का रिस्क।',
-    'सुझाव: शाम 4 से 7 बजे डेयरी पर 15% छूट — 214 रेगुलर ग्राहकों को Paytm और WhatsApp से भेजें।',
-    'अनुमान: ₹1,920 की वसूली, सारा दूध बिक जाएगा।',
-    'और आपकी लोन योग्यता 78 में से 78 है — PDF फ़ाइल बनवाकर स्कोर 82 तक पहुँचाइए।',
+    'नमस्ते देवेंद्र जी। आज की Paytm कमाई 12,847 रुपये रही — पिछले शुक्रवार से 12 प्रतिशत ज़्यादा।',
+    '214 ग्राहक आए, औसत बिल 41 रुपये रहा।',
+    'ध्यान दें: Amul Milk के 48 पैकेट आज शाम 6 बजे expire होंगे — 1,440 रुपये का रिस्क।',
+    'सुझाव: शाम 4 से 7 बजे डेयरी पर 15 प्रतिशत discount offer — Paytm और WhatsApp से भेजें।',
+    'अनुमान: 1,920 रुपये की वसूली, सारा दूध बिक जाएगा।',
+    'और आपका अनुमानित loan readiness score 100 में से 78 है — PDF फ़ाइल बनवाकर score 82 तक पहुँचाइए।',
   ],
   en: [
-    "Good morning Ramesh bhai. Today's revenue is ₹12,847 — 12% above last Friday.",
+    "Good morning Devendra ji. Today's Paytm revenue is ₹12,847 — 12% above last Friday.",
     '214 customers visited, average bill ₹41.',
     'Heads up: 48 milk packets expire at 6 PM today — a ₹1,440 risk.',
-    'Suggestion: 15% dairy offer from 4 to 7 PM — send it to your 214 Paytm regulars.',
+    'Suggestion: 15% dairy offer from 4 to 7 PM — send it via Paytm and WhatsApp.',
     'Projected recovery: ₹1,920, and zero milk wasted.',
-    'Your credit readiness is 78 out of 100 — build the lender PDF to reach 82.',
+    'Your illustrative loan readiness score is 78 out of 100 — build the lender PDF to reach 82.',
   ],
 };
 
@@ -30,7 +30,7 @@ export function useVoice() {
   const backendLive = useAppStore((s) => s.backendLive);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const soundRef = useRef<AudioPlayer | null>(null);
   const playingRef = useRef(false);
 
   const stop = useCallback(async () => {
@@ -47,8 +47,8 @@ export function useVoice() {
     }
     if (soundRef.current) {
       try {
-        await soundRef.current.stopAsync();
-        await soundRef.current.unloadAsync();
+        soundRef.current.pause();
+        soundRef.current.remove();
       } catch {
         // ignore
       }
@@ -106,28 +106,39 @@ export function useVoice() {
       // Prefer backend neural audio (ElevenLabs / Sarvam) when configured
       if (backendLive && (ttsProvider === 'elevenlabs' || ttsProvider === 'sarvam')) {
         try {
-          const { sound, status } = await Audio.Sound.createAsync(
-            { uri: apiService.getVoiceTtsUrl(lang) },
-            { shouldPlay: true }
-          );
-          soundRef.current = sound;
+          const player = createAudioPlayer({ uri: apiService.getVoiceTtsUrl(lang) });
+          soundRef.current = player;
 
-          const totalMs =
-            status.isLoaded && status.durationMillis ? status.durationMillis : lines.length * 4200;
-          const perLineMs = Math.max(1800, Math.floor(totalMs / Math.max(lines.length, 1)));
+          let highlightStarted = false;
+          const startHighlight = (durationSec: number) => {
+            if (highlightStarted || !playingRef.current || soundRef.current !== player) return;
+            highlightStarted = true;
+            const totalMs = durationSec > 0 ? durationSec * 1000 : lines.length * 4200;
+            const perLineMs = Math.max(1800, Math.floor(totalMs / Math.max(lines.length, 1)));
 
-          const advanceHighlight = (idx: number) => {
-            if (!playingRef.current || idx >= lines.length) return;
-            setPlaying(true, idx);
-            timerRef.current = setTimeout(() => advanceHighlight(idx + 1), perLineMs);
+            const advanceHighlight = (idx: number) => {
+              if (!playingRef.current || idx >= lines.length) return;
+              setPlaying(true, idx);
+              timerRef.current = setTimeout(() => advanceHighlight(idx + 1), perLineMs);
+            };
+            timerRef.current = setTimeout(() => advanceHighlight(1), perLineMs);
           };
-          timerRef.current = setTimeout(() => advanceHighlight(1), perLineMs);
 
-          sound.setOnPlaybackStatusUpdate((st) => {
+          player.addListener('playbackStatusUpdate', (st) => {
+            if (st.isLoaded && st.duration > 0 && !highlightStarted) {
+              startHighlight(st.duration);
+            }
             if (st.isLoaded && st.didJustFinish) {
               stop();
             }
           });
+
+          player.play();
+          if (player.duration > 0) {
+            startHighlight(player.duration);
+          } else {
+            setTimeout(() => startHighlight(0), 600);
+          }
           return;
         } catch {
           // Graceful fallback to device Speech if audio stream fails

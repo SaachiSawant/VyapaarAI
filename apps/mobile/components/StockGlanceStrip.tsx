@@ -22,6 +22,10 @@ export function StockGlanceStrip({ alerts, onPressAlert }: StockGlanceStripProps
 
   return (
     <Card style={styles.wrap} padded={false}>
+      <View style={[styles.demoStrip, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <Ionicons name="receipt-outline" size={12} color={colors.faint} />
+        <Text style={[styles.demoTag, { color: colors.faint }]}>{t('stock.demoTag')}</Text>
+      </View>
       <Pressable onPress={onPressAlert} style={styles.row}>
         <View style={[styles.col, { borderRightColor: colors.border, borderRightWidth: 1 }]}>
           <View style={styles.top}>
@@ -67,6 +71,18 @@ export function StockGlanceStrip({ alerts, onPressAlert }: StockGlanceStripProps
 const styles = StyleSheet.create({
   wrap: {
     marginHorizontal: Spacing.screenPad,
+  },
+  demoStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  demoTag: {
+    fontFamily: FontFamily.uiSemi,
+    fontSize: 10.5,
   },
   row: {
     flexDirection: 'row',

@@ -61,6 +61,38 @@ export function useDigestQuery() {
   });
 }
 
+export function useSettlementDetectiveQuery() {
+  return useQuery({
+    queryKey: ['settlements'],
+    queryFn: () => apiService.fetchSettlementDetective(),
+    staleTime: 15000,
+  });
+}
+
+export function useKhataQuery() {
+  return useQuery({
+    queryKey: ['khata'],
+    queryFn: () => apiService.fetchKhata(),
+    staleTime: 10000,
+  });
+}
+
+export function useExceptionsQuery() {
+  return useQuery({
+    queryKey: ['exceptions'],
+    queryFn: () => apiService.fetchPaymentExceptions(),
+    staleTime: 10000,
+  });
+}
+
+export function useStoreIntelligenceQuery() {
+  return useQuery({
+    queryKey: ['intelligence'],
+    queryFn: () => apiService.fetchStoreIntelligence(),
+    staleTime: 10000,
+  });
+}
+
 export function useAnalyzeAgentMutation() {
   const qc = useQueryClient();
   return useMutation({

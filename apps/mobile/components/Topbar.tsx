@@ -37,7 +37,7 @@ export function Topbar({ onPressBell, onPressSettings }: TopbarProps) {
     >
       <View style={styles.left}>
         <View style={[styles.avatar, { backgroundColor: colors.navy }]}>
-          <Text style={styles.avatarText}>RK</Text>
+          <Text style={styles.avatarText}>DK</Text>
           <View
             style={[
               styles.statusDot,

@@ -16,6 +16,7 @@ import uuid
 from datetime import datetime
 from typing import Any, TypedDict
 
+from agent.llm import generate_gemini_content
 from agent.prompts import MOCK_RESPONSE, SYSTEM_PROMPT
 from analytics.anomaly import AnalyticsService
 from guardrails.pii_masker import mask_pii
@@ -47,11 +48,15 @@ def sense_node(state: AgentState, db) -> AgentState:
     anomalies = AnalyticsService.get_anomalies(db)
     cash_flow = AnalyticsService.get_cash_flow_monthly(db)
     score     = AnalyticsService.get_credit_score(db)
+    intel     = AnalyticsService.get_performance_intelligence(db)
 
     sales_context = {
         "daily_summary": summary,
         "cash_flow_monthly": cash_flow,
         "credit_score": score,
+        "whats_working": intel["whats_working"],
+        "whats_not_working": intel["whats_not_working"],
+        "monthly_trends": intel["monthly_trends"],
     }
     return {
         **state,
@@ -61,7 +66,7 @@ def sense_node(state: AgentState, db) -> AgentState:
 
 
 def reason_node(state: AgentState) -> AgentState:
-    """Call Gemini LLM with masked context to get insight + proposed actions."""
+    """Call Gemini LLM with masked context and resilient multi-model fallback."""
     api_key = os.getenv("GEMINI_API_KEY", "")
 
     # Build a masked context string for the LLM
@@ -75,57 +80,39 @@ def reason_node(state: AgentState) -> AgentState:
     )
 
     if not api_key or api_key == "your_gemini_api_key_here":
-        # Demo mode: return hardcoded mock response
         llm_response = MOCK_RESPONSE
     else:
-        gemini_model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
-        try:
+        raw, model_used = generate_gemini_content(
+            parts=[{"text": user_content}],
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.35,
+            timeout=15.0,
+        )
+        if raw:
             try:
-                from langchain_core.messages import HumanMessage, SystemMessage
-                from langchain_google_genai import ChatGoogleGenerativeAI
-                llm = ChatGoogleGenerativeAI(
-                    model=gemini_model,
-                    google_api_key=api_key,
-                    temperature=0.4,
-                )
-                messages = [
-                    SystemMessage(content=SYSTEM_PROMPT),
-                    HumanMessage(content=user_content),
-                ]
-                response = llm.invoke(messages)
-                content = response.content
-                if isinstance(content, list):
-                    raw = "".join(
-                        part.get("text", "") if isinstance(part, dict) else str(part)
-                        for part in content
-                    ).strip()
-                else:
-                    raw = str(content).strip()
-            except (ImportError, OSError):
-                import httpx
-                resp = httpx.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={api_key}",
-                    json={
-                        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-                        "contents": [{"parts": [{"text": user_content}]}],
-                        "generationConfig": {"temperature": 0.4},
-                    },
-                    timeout=15.0,
-                )
-                resp.raise_for_status()
-                raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-
-            # Strip markdown fences if model added them
-            if raw.startswith("```"):
-                raw = raw.split("```")[1]
-                if raw.startswith("json"):
-                    raw = raw[4:]
-            llm_response = json.loads(raw)
-        except Exception as exc:
-            # Fall back to mock response on any error
+                if "```" in raw:
+                    parts_md = raw.split("```")
+                    for seg in parts_md:
+                        s = seg.lstrip()
+                        if s.startswith("json"):
+                            s = s[4:].strip()
+                        if s.startswith("{"):
+                            raw = s
+                            break
+                start_i = raw.find("{")
+                end_i = raw.rfind("}")
+                if start_i != -1 and end_i != -1:
+                    raw = raw[start_i : end_i + 1]
+                llm_response = json.loads(raw)
+            except Exception as exc:
+                llm_response = {
+                    **MOCK_RESPONSE,
+                    "insight": MOCK_RESPONSE["insight"] + f" [Parse error ({model_used}): {str(exc)[:50]}]",
+                }
+        else:
             llm_response = {
                 **MOCK_RESPONSE,
-                "insight": MOCK_RESPONSE["insight"] + f" [LLM error: {str(exc)[:60]}]",
+                "insight": MOCK_RESPONSE["insight"] + " [LLM unavailable across fallback models]",
             }
 
     return {

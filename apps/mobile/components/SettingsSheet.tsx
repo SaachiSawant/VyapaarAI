@@ -182,7 +182,7 @@ export function SettingsSheet({ visible, onClose }: SettingsSheetProps) {
                 Vyapaar AI · Paytm Merchant Copilot
               </Text>
               <Text style={[styles.aboutBody, { color: colors.sub }]}>
-                Built with Expo React Native + FastAPI + LangGraph + Gemini + Twilio WhatsApp + Sarvam Indic Voice.
+                Paytm&apos;s AI Soundbox gives insights; Vyapaar closes the loop. Built with Expo, FastAPI, LangGraph HITL, Gemini, Twilio &amp; Sarvam.
               </Text>
             </View>
           </ScrollView>

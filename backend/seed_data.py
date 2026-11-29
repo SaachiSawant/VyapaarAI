@@ -27,7 +27,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from database import Base, AuditLog, Campaign, InventoryItem, SessionLocal, Transaction, engine
+from database import Base, AuditLog, Campaign, InventoryItem, SessionLocal, Transaction, engine, ensure_seed_extensions
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -274,8 +274,8 @@ def main() -> None:
     finally:
         db.close()
 
-    print()
-    print("✓ Database seeded successfully")
+    ensure_seed_extensions()
+    print("✓ Database seeded successfully (including settlements & khata)")
 
 
 if __name__ == "__main__":

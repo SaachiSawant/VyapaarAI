@@ -148,17 +148,16 @@ export default function BriefingScreen() {
             </Text>
           </Pressable>
 
-          {['मराठी', 'தமிழ்', 'తెలుగు'].map((l) => (
-            <View
-              key={l}
-              style={[
-                styles.pill,
-                { backgroundColor: colors.card, borderColor: colors.border, opacity: 0.48 },
-              ]}
-            >
-              <Text style={[styles.pillText, { color: colors.faint }]}>{l} · soon</Text>
-            </View>
-          ))}
+          <View
+            style={[
+              styles.pill,
+              { backgroundColor: colors.card, borderColor: colors.border, opacity: 0.72 },
+            ]}
+          >
+            <Text style={[styles.pillText, { color: colors.faint }]}>
+              {lang === 'hi' ? 'हिंदी लाइव · क्षेत्रीय भाषाएँ आगे (मराठी, தமிழ், తెలుగు)' : 'Hindi live · Regional next (MR, TA, TE)'}
+            </Text>
+          </View>
         </View>
 
         <TranscriptCard lines={lines} activeIdx={spokenIdx} isPlaying={isPlaying} />

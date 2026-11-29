@@ -4,8 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { FontFamily } from '../constants/Typography';
 import { Radius, Spacing } from '../constants/Spacing';
 import { Shadows } from '../constants/Shadows';
-import { useAppStore, useT } from '../hooks/useAppStore';
+import { useAppStore } from '../hooks/useAppStore';
 import { useTheme } from '../hooks/useTheme';
+import { useStoreIntelligenceQuery } from '../hooks/useApi';
 
 interface InsightItem {
   id: string;
@@ -17,44 +18,32 @@ interface InsightItem {
 }
 
 export function InsightRail() {
-  const t = useT();
   const { colors, isDark } = useTheme();
-  const creditFileStatus = useAppStore((s) => s.creditFileStatus);
+  const lang = useAppStore((s) => s.lang);
+  const intelQuery = useStoreIntelligenceQuery();
+  const liveInsights = intelQuery.data?.data?.insights ?? [];
 
-  const items: InsightItem[] = [
-    {
-      id: 'i1',
-      title: t('i1.t'),
-      body: t('i1.s'),
-      sub: '4–7 PM offer suggested',
-      icon: 'alert-circle',
-      tone: 'warning',
-    },
-    {
-      id: 'i2',
-      title: t('i2.t'),
-      body: t('i2.s'),
-      sub: 'WhatsApp draft ready',
-      icon: 'cube',
-      tone: 'violet',
-    },
-    {
-      id: 'i3',
-      title: t('i3.t'),
-      body: t('i3.s'),
-      sub: creditFileStatus === 'done' ? 'File built ✓' : '12-sec auto build',
-      icon: 'speedometer',
-      tone: 'success',
-    },
-    {
-      id: 'i4',
-      title: t('i4.t'),
-      body: t('i4.s'),
-      sub: 'Plan morning stock',
-      icon: 'calendar',
-      tone: 'accent',
-    },
-  ];
+  const iconFor = (tone: string): keyof typeof Ionicons.glyphMap => {
+    switch (tone) {
+      case 'warning':
+        return 'alert-circle';
+      case 'violet':
+        return 'shield-checkmark';
+      case 'success':
+        return 'trending-up';
+      default:
+        return 'analytics';
+    }
+  };
+
+  const items: InsightItem[] = liveInsights.map((ins) => ({
+    id: ins.id,
+    title: lang === 'hi' ? ins.title_hi : ins.title_en,
+    body: lang === 'hi' ? ins.body_hi : ins.body_en,
+    sub: ins.source_tag,
+    icon: iconFor(ins.tone),
+    tone: (ins.tone as InsightItem['tone']) || 'accent',
+  }));
 
   const toneColor = (tone: InsightItem['tone']) => {
     switch (tone) {

@@ -5,10 +5,13 @@ routers/voice.py — Morning Voice Digest & Indic TTS (Sarvam AI + cached WAV fa
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
+import math
 import os
 import struct
-import math
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -20,37 +23,57 @@ from analytics.anomaly import AnalyticsService
 from database import get_db
 
 router = APIRouter(tags=["Voice"])
+VOICE_CACHE_DIR = Path(__file__).resolve().parent.parent / ".voice_cache"
 
 
 @router.get("/digest")
 def get_morning_digest(db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Build bilingual (Hindi + English) morning digest from live store analytics."""
+    """
+    Build bilingual (Devanagari Hindi + English) morning digest strictly from:
+    1. Paytm transaction stream (revenue, peak/slow hours, anomalies)
+    2. Voice + Parchi + 9:30 PM Closing stock ledger (what is working vs not working)
+    """
     summary = AnalyticsService.get_daily_summary(db)
     anomalies = AnalyticsService.get_anomalies(db)
     score = AnalyticsService.get_credit_score(db)
+    intel = AnalyticsService.get_performance_intelligence(db)
 
     rev = int(round(summary.get("revenue", 0)))
     pct = summary.get("revenue_change_pct", 0.0)
     customers = summary.get("customers", 0)
     near_expiry = [a for a in anomalies if a.get("alert_type") == "near_expiry"]
     low_stock = [a for a in anomalies if a.get("alert_type") in ("low_stock", "out_of_stock")]
+    top_win = intel["whats_working"][0] if intel.get("whats_working") else None
+    peak_hr = intel.get("peak_hour_label", "9:00")
+    slow_hr = intel.get("slow_hour_label", "16:00")
 
-    trend_hi = f"पिछले सप्ताह से {abs(pct):.0f}% {'ज़्यादा' if pct >= 0 else 'कम'}"
+    trend_hi = f"पिछले सप्ताह से {abs(pct):.0f} प्रतिशत {'ज़्यादा' if pct >= 0 else 'कम'}"
     trend_en = f"{abs(pct):.0f}% {'above' if pct >= 0 else 'below'} last week"
 
+    working_hi = (
+        f"सबसे अच्छा चल रहा है {top_win['name']} (आज {top_win['sold_today']} बिके, पीक समय {peak_hr})।"
+        if top_win
+        else f"पीक समय {peak_hr} रहा।"
+    )
+    working_en = (
+        f"Working best: {top_win['name']} ({top_win['sold_today']} sold today, peak {peak_hr})."
+        if top_win
+        else f"Peak hour: {peak_hr}."
+    )
+
     expiry_hi = (
-        f"{near_expiry[0]['name']} की {near_expiry[0]['current_stock']} यूनिट जल्द expire होंगी — 15% छूट वाला ऑफर लॉन्च करें?"
+        f"कमज़ोर हिस्सा: धीमा समय {slow_hr} और {near_expiry[0]['name']} के {near_expiry[0]['current_stock']} पैकेट शाम तक expire हो सकते हैं — 15 प्रतिशत discount offer चलाएँ?"
         if near_expiry
-        else "सभी स्टॉक समय पर हैं।"
+        else f"कमज़ोर समय {slow_hr} रहा; सभी perishable स्टॉक ठीक हैं।"
     )
     expiry_en = (
-        f"{near_expiry[0]['current_stock']} units of {near_expiry[0]['name']} expire soon — launch a 15% discount offer?"
+        f"Needs attention: slow window {slow_hr} and {near_expiry[0]['current_stock']} units of {near_expiry[0]['name']} expire soon — launch a 15% discount offer?"
         if near_expiry
-        else "All perishable stock is healthy."
+        else f"Slow window: {slow_hr}; perishable stock is healthy."
     )
 
     stock_hi = (
-        f"{low_stock[0]['name']} का स्टॉक कम ({low_stock[0]['current_stock']} यूनिट) है, reorder तैयार है।"
+        f"{low_stock[0]['name']} का stock कम ({low_stock[0]['current_stock']} यूनिट) है, WhatsApp reorder तैयार है।"
         if low_stock
         else ""
     )
@@ -60,16 +83,17 @@ def get_morning_digest(db: Session = Depends(get_db)) -> dict[str, Any]:
         else ""
     )
 
+    # Pure Devanagari Hindi with English product words in Latin script (clean pronunciation in ElevenLabs & Sarvam)
     hindi_transcript = (
-        f"नमस्ते रमेश भाई! आज आपकी बिक्री ₹{rev:,} रही — {trend_hi}। "
-        f"{customers} ग्राहकों ने UPI से भुगतान किया। {expiry_hi} {stock_hi} "
-        f"आपका credit readiness score {score}/100 है।"
+        f"नमस्ते देवेंद्र जी! आज आपकी Paytm बिक्री {rev:,} रुपये रही — {trend_hi}। "
+        f"{customers} ग्राहकों ने UPI से भुगतान किया। {working_hi} {expiry_hi} {stock_hi} "
+        f"आपका अनुमानित loan readiness score 100 में से {score} है।"
     ).strip()
 
     english_transcript = (
-        f"Good morning, Ramesh bhai! Today's revenue is ₹{rev:,} — {trend_en}. "
-        f"{customers} customers paid today. {expiry_en} {stock_en} "
-        f"Your credit readiness score is {score}/100."
+        f"Good morning, Devendra ji! Today's Paytm revenue is ₹{rev:,} — {trend_en}. "
+        f"{customers} customers paid via UPI. {working_en} {expiry_en} {stock_en} "
+        f"Your illustrative loan readiness score is {score}/100."
     ).strip()
 
     tts_provider = (
@@ -125,16 +149,38 @@ def _build_silent_chime_wav(duration_sec: float = 1.2, sample_rate: int = 16000)
 @router.get("/voice/tts")
 async def synthesize_tts(
     lang: str = Query(default="hi-IN"),
+    merchant_id: str = Query(default="merchant_001"),
     db: Session = Depends(get_db),
 ) -> Response:
     """
-    Generate multilingual Hindi/English audio via:
+    Generate multilingual Hindi/English audio cached by (merchant_id, date, lang):
     1. ElevenLabs (`eleven_multilingual_v2`) if ELEVENLABS_API_KEY is set
-    2. Sarvam AI Bulbul TTS if SARVAM_API_KEY is set
+    2. Sarvam AI (`bulbul:v3` / `shubh`) as clean fallback if SARVAM_API_KEY is set
     3. Offline fallback WAV chime
     """
     digest = get_morning_digest(db)
     text = digest["hindi_transcript"] if lang.startswith("hi") else digest["english_transcript"]
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    text_sig = hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
+    safe_merchant = "".join(c for c in merchant_id if c.isalnum() or c in "_-") or "merchant_001"
+    safe_lang = "hi" if lang.startswith("hi") else "en"
+
+    VOICE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_mp3 = VOICE_CACHE_DIR / f"{safe_merchant}_{today_str}_{safe_lang}_{text_sig}.mp3"
+    cache_wav = VOICE_CACHE_DIR / f"{safe_merchant}_{today_str}_{safe_lang}_{text_sig}.wav"
+
+    if cache_mp3.exists():
+        return Response(
+            content=cache_mp3.read_bytes(),
+            media_type="audio/mpeg",
+            headers={"X-Voice-Cache": "HIT"},
+        )
+    if cache_wav.exists():
+        return Response(
+            content=cache_wav.read_bytes(),
+            media_type="audio/wav",
+            headers={"X-Voice-Cache": "HIT"},
+        )
 
     if _has_elevenlabs_key():
         el_key = os.getenv("ELEVENLABS_API_KEY", "")
@@ -158,28 +204,39 @@ async def synthesize_tts(
                     },
                 )
                 if resp.status_code == 200 and resp.content:
-                    return Response(content=resp.content, media_type="audio/mpeg")
+                    cache_mp3.write_bytes(resp.content)
+                    return Response(
+                        content=resp.content,
+                        media_type="audio/mpeg",
+                        headers={"X-Voice-Cache": "MISS"},
+                    )
         except Exception:
             pass
 
     if _has_sarvam_key():
         api_key = os.getenv("SARVAM_API_KEY", "")
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=12.0) as client:
                 resp = await client.post(
                     "https://api.sarvam.ai/text-to-speech",
                     headers={"api-subscription-key": api_key, "Content-Type": "application/json"},
                     json={
                         "inputs": [text[:450]],
                         "target_language_code": "hi-IN" if lang.startswith("hi") else "en-IN",
-                        "speaker": "meera",
-                        "model": "bulbul:v1",
+                        "speaker": "shubh",
+                        "model": "bulbul:v3",
                     },
                 )
                 if resp.status_code == 200:
                     audios = resp.json().get("audios", [])
                     if audios:
-                        return Response(content=base64.b64decode(audios[0]), media_type="audio/wav")
+                        wav_bytes = base64.b64decode(audios[0])
+                        cache_wav.write_bytes(wav_bytes)
+                        return Response(
+                            content=wav_bytes,
+                            media_type="audio/wav",
+                            headers={"X-Voice-Cache": "MISS"},
+                        )
         except Exception:
             pass
 

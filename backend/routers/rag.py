@@ -46,7 +46,15 @@ POLICY_DOCS = [
         "title": "Vyapaar AI Privacy & Human-in-the-Loop Policy",
         "content": (
             "All customer phone numbers, UPI IDs, PAN, and Aadhaar numbers are masked before leaving the store database. "
-            "No promotional offer, WhatsApp supplier order, or credit file is sent without explicit 1-tap merchant confirmation."
+            "No promotional offer, WhatsApp supplier order, support ticket, or credit file is sent without explicit 1-tap merchant confirmation."
+        ),
+    },
+    {
+        "id": "disputes_failures",
+        "title": "Paytm Failed UPI, Pending Txns & Dispute Resolution",
+        "content": (
+            "Failed UPI (U30/bank timeout) never credits the merchant; if debited from the customer, NPCI auto-reverses it in 48 hours without a support call. "
+            "Pending UPI older than 24h or customer chargeback disputes require a structured merchant support ticket with TXNID and Order ID."
         ),
     },
 ]

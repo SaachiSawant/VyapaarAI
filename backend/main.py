@@ -13,14 +13,22 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from database import create_tables
-from routers import agent, audit, campaigns, credit, inventory, rag, transactions, voice, whatsapp
+from database import SessionLocal, Transaction, create_tables
+from routers import agent, audit, campaigns, credit, inventory, khata, rag, settlements, stock_ops, transactions, voice, whatsapp
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Create all DB tables on startup (no-op if they already exist)."""
+    """Create all DB tables on startup and seed initial data if empty."""
     create_tables()
+    db = SessionLocal()
+    try:
+        is_empty = db.query(Transaction).count() == 0
+    finally:
+        db.close()
+    if is_empty:
+        from seed_data import main as seed_main
+        seed_main()
     yield
 
 
@@ -58,6 +66,9 @@ app.include_router(credit.router,       prefix="/api")
 app.include_router(audit.router,        prefix="/api")
 app.include_router(voice.router,        prefix="/api")
 app.include_router(rag.router,          prefix="/api")
+app.include_router(settlements.router,  prefix="/api")
+app.include_router(khata.router,        prefix="/api")
+app.include_router(stock_ops.router,    prefix="/api")
 
 
 # ---------------------------------------------------------------------------

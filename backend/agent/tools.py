@@ -119,7 +119,7 @@ def draft_reorder_tool(
 
     whatsapp_body = (
         f"Namaste {supplier_name}! 🙏\n\n"
-        f"Laxmi Kirana Store, Karol Bagh se Ramesh bhai bol rahe hain.\n\n"
+        f"Laxmi Kirana Store, Karol Bagh se Devendra ji bol rahe hain.\n\n"
         f"*Order Request:*\n"
         f"• Item: {item_name or sku}\n"
         f"• Quantity: {quantity} units\n"

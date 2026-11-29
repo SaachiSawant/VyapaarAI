@@ -9,7 +9,7 @@ import { Radius, Spacing } from '../../constants/Spacing';
 import { Shadows } from '../../constants/Shadows';
 import { formatINR, useAppStore, useT } from '../../hooks/useAppStore';
 import { useTheme } from '../../hooks/useTheme';
-import { useCreditQuery } from '../../hooks/useApi';
+import { useCreditQuery, useSettlementDetectiveQuery } from '../../hooks/useApi';
 import { apiService } from '../../services/api';
 import { GaugeArc } from '../../components/GaugeArc';
 import { CashFlowBars } from '../../components/CashFlowBars';
@@ -30,7 +30,10 @@ export default function MoneyScreen() {
   const backendLive = useAppStore((s) => s.backendLive);
 
   const creditQuery = useCreditQuery();
+  const settlementsQuery = useSettlementDetectiveQuery();
+  const lang = useAppStore((s) => s.lang);
   const report = creditQuery.data?.data;
+  const detective = settlementsQuery.data?.data;
 
   const displayScore =
     creditFileStatus === 'done' ? Math.max(creditScore, 82) : report?.score ?? creditScore;
@@ -136,6 +139,41 @@ export default function MoneyScreen() {
           </View>
         </Animated.View>
 
+        {/* Settlement Detective: Mera paisa kahan hai? */}
+        {detective && (
+          <Card style={styles.sectionCard}>
+            <View style={styles.cardHead}>
+              <Text style={[styles.cardHeadTitle, { color: colors.accent }]}>
+                {t('settle.title')}
+              </Text>
+              <Chip variant="dim" label={`XX${detective.bank_account_last4}`} />
+            </View>
+            <View style={styles.settleGrid}>
+              <View style={[styles.settleCell, { backgroundColor: colors.successBg }]}>
+                <Text style={[styles.settleLbl, { color: colors.success }]}>{t('settle.settled')}</Text>
+                <Text style={[styles.settleVal, { color: colors.text }]}>
+                  {formatINR(detective.settled_total)}
+                </Text>
+              </View>
+              <View style={[styles.settleCell, { backgroundColor: colors.accentSoft }]}>
+                <Text style={[styles.settleLbl, { color: colors.accent }]}>{t('settle.transit')}</Text>
+                <Text style={[styles.settleVal, { color: colors.text }]}>
+                  {formatINR(detective.in_transit_total)}
+                </Text>
+              </View>
+              <View style={[styles.settleCell, { backgroundColor: colors.warningBg }]}>
+                <Text style={[styles.settleLbl, { color: colors.warning }]}>{t('settle.hold')}</Text>
+                <Text style={[styles.settleVal, { color: colors.text }]}>
+                  {formatINR(detective.on_hold_total)}
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.settleSummary, { color: colors.sub }]}>
+              {lang === 'hi' ? detective.summary_hi : detective.summary_en}
+            </Text>
+          </Card>
+        )}
+
         {/* Cash Flow Trend */}
         <Card style={styles.sectionCard}>
           <View style={styles.cardHead}>
@@ -228,7 +266,7 @@ export default function MoneyScreen() {
           ))}
         </Card>
 
-        {/* Pre-approved Loan Offer */}
+        {/* Offer via Paytm's Lending Partners (Demo) */}
         <View
           style={[
             styles.loanCard,
@@ -251,7 +289,7 @@ export default function MoneyScreen() {
           <Button
             label={`${t('money.apply')} →`}
             variant="mint"
-            onPress={() => showToast(`${t('money.apply')} ✓`, 'ok')}
+            onPress={() => showToast(t('money.applyDemoToast'), 'ok')}
             style={{ marginTop: 14 }}
           />
         </View>
@@ -313,6 +351,32 @@ const styles = StyleSheet.create({
   sectionCard: {
     marginHorizontal: Spacing.screenPad,
     marginTop: 14,
+  },
+  settleGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  settleCell: {
+    flex: 1,
+    padding: 9,
+    borderRadius: Radius.sm,
+  },
+  settleLbl: {
+    fontFamily: FontFamily.uiBold,
+    fontSize: 10,
+  },
+  settleVal: {
+    fontFamily: FontFamily.uiExtra,
+    fontSize: 14,
+    marginTop: 3,
+    fontVariant: ['tabular-nums'],
+  },
+  settleSummary: {
+    fontFamily: FontFamily.uiMedium,
+    fontSize: 11.5,
+    lineHeight: 17,
+    marginTop: 10,
   },
   cardHead: {
     flexDirection: 'row',

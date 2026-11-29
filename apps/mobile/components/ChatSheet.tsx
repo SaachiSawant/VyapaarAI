@@ -88,62 +88,50 @@ export function ChatSheet({ visible, onClose }: ChatSheetProps) {
     const q = question.trim();
     if (!q) return;
     setInput('');
+    const historySnapshot = chatMessages.slice(-4).map((m) => ({ role: m.role, text: m.text }));
     addChatMessage({ id: `me-${Date.now()}`, role: 'me', text: q });
     setTyping(true);
 
-    setTimeout(async () => {
-      let answer = '';
-      let sourceTitle: string | undefined;
+    const chatRes = await apiService.chatWithAgent(q, lang, historySnapshot);
+    let answer = chatRes.data.answer;
+    let sourceTitle = chatRes.data.source_title ?? undefined;
 
-      // Try backend TF-IDF RAG for Paytm policy / GST / loan questions
-      if (/gst|loan|कर्ज|लोन|policy|settlement|mdr|privacy|working/i.test(q)) {
-        const rag = await apiService.askCopilotRag(q);
-        if (rag.live && rag.data.answer) {
-          answer = rag.data.answer;
-          sourceTitle = rag.data.source_title;
-        }
+    if (!chatRes.live || !answer) {
+      // Offline demo fallback when backend is unreachable
+      if (/paisa|settlement|utr|bank|kahan|पैसा/i.test(q)) {
+        answer =
+          lang === 'hi'
+            ? 'बैंक खाता XX4821 में पिछले 3 दिन में ₹41,690 आ चुके हैं (UTR AXISN2611287742)। आज की ₹11,607 की कमाई कल सुबह 8 AM तक आएगी।'
+            : '₹41,690 settled to bank XX4821 (UTR AXISN2611287742). Today ₹11,607 UPI is in transit (ETA tomorrow 8 AM).';
+        sourceTitle = 'Offline Settlement Demo';
+      } else if (/udhar|khata|baaki|उधार/i.test(q)) {
+        answer =
+          lang === 'hi'
+            ? 'अभी 2 ग्राहकों (Sharma ji ₹840, Verma Aunty ₹420) पर कुल ₹1,260 उधार बाकी है।'
+            : '2 customers (Sharma ji ₹840, Verma Aunty ₹420) owe ₹1,260 in pending Udhar.';
+        sourceTitle = 'Offline Khata Demo';
+      } else {
+        answer =
+          lang === 'hi'
+            ? `ऑफ़लाइन डेमो: आज अब तक ${formatINR(revenue)} कमाई हुई है (${customers + offerRedemptions} ग्राहक) और अनुमानित लोन स्कोर ${creditScore}/100 है।`
+            : `Offline demo: Today's revenue is ${formatINR(revenue)} across ${customers + offerRedemptions} customers; illustrative readiness score is ${creditScore}/100.`;
+        sourceTitle = 'Offline Demo Fallback';
       }
+    }
 
-      if (!answer) {
-        if (/offer|छूट|discount|milk|दूध|dairy/i.test(q)) {
-          answer = t('a1.reason');
-        } else if (/loan|कर्ज|लोन|credit|emi/i.test(q)) {
-          answer =
-            lang === 'hi'
-              ? `आपका लोन स्कोर ${creditScore}/100 है। PDF फ़ाइल बनते ही स्कोर 82 और लिमिट ₹4.5 लाख हो जाएगी।`
-              : `Your credit readiness is ${creditScore}/100. Building the lender PDF boosts your score to 82 and limit to ₹4.5L.`;
-        } else if (/gst|जीएसटी/i.test(q)) {
-          answer =
-            lang === 'hi'
-              ? 'GST रिटर्न समय पर फ़ाइल हुए हैं, 0 विसंगति। आप "पैसा" टैब से बैंक फ़ाइल डाउनलोड कर सकते हैं।'
-              : 'GST returns are filed on time with 0 discrepancies. Build your lender PDF from the Money tab.';
-        } else if (/sale|बिक्री|revenue|कमाई|आज|today/i.test(q)) {
-          answer =
-            lang === 'hi'
-              ? `आज अब तक ${formatINR(revenue)} कमाई हुई है और ${customers + offerRedemptions} ग्राहक आए हैं (+12%)।`
-              : `Today so far: ${formatINR(revenue)} from ${customers + offerRedemptions} customers (+12% vs last Friday).`;
-        } else {
-          answer =
-            lang === 'hi'
-              ? `आज का सार: कमाई ${formatINR(revenue)} (+12%), 48 दूध पैकेट शाम 6 बजे एक्सपायर होंगे और आपकी लोन फ़ाइल तैयार है।`
-              : `Today in short: revenue is ${formatINR(revenue)} (+12%), 48 milk packs expire at 6 PM, and your lender file is ready.`;
-        }
-      }
-
-      setTyping(false);
-      addChatMessage({
-        id: `ai-${Date.now()}`,
-        role: 'ai',
-        text: answer,
-        sourceTitle,
-      });
-    }, 650);
+    setTyping(false);
+    addChatMessage({
+      id: `ai-${Date.now()}`,
+      role: 'ai',
+      text: answer,
+      sourceTitle,
+    });
   };
 
   const quickChips =
     lang === 'hi'
-      ? ['आज की बिक्री?', 'लोन कितना मिलेगा?', 'GST नियम?', 'यह ऑफर क्यों?']
-      : ["Today's sales?", 'How much loan?', 'GST rules?', 'Why this offer?'];
+      ? ['आज कितना कमाया?', 'कल से कम क्यों?', 'मेरा पैसा कहाँ है?', 'किस पर उधार बाकी है?']
+      : ['Aaj kitna kamaya?', 'Kal se kam kyun?', 'Mera paisa kahan hai?', 'Pending udhar?'];
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
@@ -223,24 +211,27 @@ export function ChatSheet({ visible, onClose }: ChatSheetProps) {
             )}
           </ScrollView>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsRow}
-          >
-            {quickChips.map((chip) => (
-              <Pressable
-                key={chip}
-                onPress={() => ask(chip)}
-                style={[
-                  styles.chip,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.chipText, { color: colors.sub }]}>{chip}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          <View style={styles.chipsWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.chipsScroll}
+              contentContainerStyle={styles.chipsRow}
+            >
+              {quickChips.map((chip) => (
+                <Pressable
+                  key={chip}
+                  onPress={() => ask(chip)}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.chipText, { color: colors.sub }]}>{chip}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
 
           <View style={styles.inputRow}>
             <TextInput
@@ -349,12 +340,23 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
+  chipsWrap: {
+    flexShrink: 0,
+    flexGrow: 0,
+    paddingVertical: 8,
+  },
+  chipsScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   chipsRow: {
     gap: 8,
-    paddingVertical: 10,
+    alignItems: 'center',
+    paddingVertical: 2,
   },
   chip: {
-    paddingHorizontal: 12,
+    alignSelf: 'center',
+    paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: Radius.pill,
     borderWidth: 1,
