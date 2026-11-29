@@ -286,6 +286,21 @@ export const useAppStore = create<AppState>()(
         simEnabled: state.simEnabled,
         backendUrl: state.backendUrl,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<AppState>) || {};
+        const isProdEnvUrl =
+          DEFAULT_API_URL.startsWith('https://') ||
+          (!DEFAULT_API_URL.includes('localhost') && !DEFAULT_API_URL.includes('10.0.2.2'));
+        const isStaleLocal =
+          !persisted.backendUrl ||
+          persisted.backendUrl.includes('localhost') ||
+          persisted.backendUrl.includes('10.0.2.2');
+        return {
+          ...currentState,
+          ...persisted,
+          backendUrl: isProdEnvUrl && isStaleLocal ? DEFAULT_API_URL : (persisted.backendUrl || currentState.backendUrl),
+        };
+      },
     }
   )
 );
